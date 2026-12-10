@@ -69,7 +69,7 @@ jobs:
 
     steps:
       - name: Checkout Main
-        uses: actions/checkout@v7.1.0
+        uses: actions/checkout@v6.0.2
         with:
           path: main
           ref: ${{ github.ref }}
@@ -101,7 +101,7 @@ jobs:
 
       - name: Cache Theos
         id: theos
-        uses: actions/cache@v6.1.0
+        uses: actions/cache@v5.0.3
         env:
           cache-name: theos_cache_9bc7340
         with:
@@ -111,7 +111,7 @@ jobs:
 
       - name: Setup Theos
         if: steps.theos.outputs.cache-hit != 'true'
-        uses: actions/checkout@v7.1.0
+        uses: actions/checkout@v6.0.2
         with:
           repository: theos/theos
           ref: 9bc73406cf80b711ef4d02c15ff1dedc4478a275
@@ -342,6 +342,23 @@ jobs:
           rm -rf "$WORKDIR"
           echo "  ✅ [YTMusicUltimate] ko.lproj 삽입 완료"
 
+      - name: Extract YTMusicUltimate dylib
+        run: |
+          WORKDIR="$(mktemp -d)"
+          (cd "$WORKDIR" && ar x "${{ github.workspace }}/ytmult.deb")
+          mkdir -p "$WORKDIR/data"
+          tar -xf "$WORKDIR"/data.tar.* -C "$WORKDIR/data"
+          DYLIB=$(find "$WORKDIR/data" -type f -name 'YTMusicUltimate.dylib' | head -1)
+          if [ -z "$DYLIB" ]; then
+            DYLIB=$(find "$WORKDIR/data" -type f -name '*.dylib' | head -1)
+          fi
+          if [ -z "$DYLIB" ]; then
+            echo "::error::Could not find built .dylib inside ytmult.deb"
+            exit 1
+          fi
+          cp "$DYLIB" "${{ github.workspace }}/YTMusicUltimate.dylib"
+          rm -rf "$WORKDIR"
+
       - name: Set release naming
         run: |
           echo "RELEASE_PREFIX=YTMusicUltimate" >> "$GITHUB_ENV"
@@ -364,12 +381,22 @@ jobs:
           BUILT_IPA: ${{ env.RELEASE_PREFIX }}_2.4.1_${{ env.YTM_VERSION }}.ipa
         run: python3 main/scripts/check-widgets.py ytm.ipa "$BUILT_IPA"
 
+      - name: Upload Build Artifacts (IPA & dylib)
+        uses: actions/upload-artifact@v4
+        with:
+          name: YTMusicUltimate-${{ env.YTM_VERSION }}
+          path: |
+            ${{ env.RELEASE_PREFIX }}_2.4.1_${{ env.YTM_VERSION }}.ipa
+            YTMusicUltimate.dylib
+
       - name: Create Release
         uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ env.TAG_PREFIX }}_${{ env.YTM_VERSION }}_2.4.1_(${{ github.run_number }})
           name: ${{ env.RELEASE_PREFIX }} 2.4.1 and ${{ env.YTM_VERSION }}
-          files: ${{ env.RELEASE_PREFIX }}_2.4.1_${{ env.YTM_VERSION }}.ipa
+          files: |
+            ${{ env.RELEASE_PREFIX }}_2.4.1_${{ env.YTM_VERSION }}.ipa
+            YTMusicUltimate.dylib
           draft: true
 
       - name: Output Release URL
