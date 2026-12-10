@@ -58,7 +58,7 @@ jobs:
           submodules: recursive
 
       - name: Hide sensitive inputs
-        uses: levibostian/action-hide-sensitive-inputs@v1
+        uses: levibostian/action-hide-sensitive-inputs@v1.2.1
         with:
           exclude_inputs: enable_rymd,enable_ytmabc,enable_youmusicpip,enable_volumeboostyt,enable_lastfm,enable_wireguard
 
