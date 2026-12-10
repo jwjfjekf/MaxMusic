@@ -119,3 +119,26 @@
 "ALL_DOWNLOADS" = "all download audios"; //keep it lowercase
 "DELETE" = "Delete";
 "RENAME" = "Rename";
+
+"WG_ADDRESS" = "Address";
+"WG_CANCEL" = "Cancel";
+"WG_DELETE_PROFILE" = "Delete profile";
+"WG_ENDPOINT" = "Endpoint";
+"WG_ENDPOINT_DNS" = "Host name: looked up once by the device's DNS to reach the server";
+"WG_IMPORT_FAILED" = "Could not import";
+"WG_IMPORT_FILE" = "Import .conf file";
+"WG_IMPORT_HINT" = "Choose a standard WireGuard .conf file (64 KB or smaller).";
+"WG_IMPORT_PASTEBOARD" = "Import from clipboard";
+"WG_NO" = "no";
+"WG_NO_PROFILE" = "Import a WireGuard .conf file first.";
+"WG_NO_PROFILE_TITLE" = "No profile";
+"WG_OK" = "OK";
+"WG_OPTIONS" = "Options";
+"WG_RESTART" = "Restart";
+"WG_RESTART_MESSAGE" = "Fully close and reopen YouTube Music to apply this setting.";
+"WG_RESTART_TITLE" = "Restart required";
+"WG_SAVED" = "Saved";
+"WG_SAVE_FAILED" = "Could not save";
+"WG_SECTION_PROFILE" = "WireGuard profile";
+"WG_TITLE" = "In-app WireGuard / Proxy";
+"WG_YES" = "yes";
