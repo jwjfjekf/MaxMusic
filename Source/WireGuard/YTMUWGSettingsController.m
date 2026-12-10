@@ -133,7 +133,7 @@ static NSArray<NSString *> *Kinds(void) { return @[YTMUWGKindWireGuard, YTMUWGKi
 
 - (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section {
     switch (section) {
-        case WGSectionTunnel: return 3;
+        case WGSectionTunnel: return 4;
         case WGSectionServer:
             if (!self.selectedWireGuard) return 5; // host, port, user, password, save
             return [YTMUWGSettingKind() isEqualToString:YTMUWGKindWireGuard] ? 0 : 1; // save
@@ -198,9 +198,15 @@ static NSArray<NSString *> *Kinds(void) { return @[YTMUWGKindWireGuard, YTMUWGKi
                 [self.kindControl.topAnchor constraintEqualToAnchor:cell.contentView.topAnchor constant:8],
                 [self.kindControl.bottomAnchor constraintEqualToAnchor:cell.contentView.bottomAnchor constant:-8],
                 [self.kindControl.leadingAnchor constraintEqualToAnchor:cell.contentView.layoutMarginsGuide.leadingAnchor]]];
-        } else {
+        } else if (row == 2) {
             cell.textLabel.text = @"Status";
             cell.detailTextLabel.text = [self stateLine];
+        } else {
+            NSString *importLabel = WGLOC(@"WG_IMPORT_FILE", @"Import .conf file");
+            BOOL isKoreanUI = ([importLabel rangeOfString:@"[가-힣]" options:NSRegularExpressionSearch].location != NSNotFound);
+            cell.textLabel.text = isKoreanUI ? WGLOC(@"WG_RESTART", @"재시작") : @"Restart";
+            cell.textLabel.textColor = UIColor.systemRedColor;
+            cell.selectionStyle = UITableViewCellSelectionStyleDefault;
         }
     } else if (indexPath.section == WGSectionServer) {
         if (self.selectedWireGuard || row == 4) {
@@ -249,7 +255,9 @@ static NSArray<NSString *> *Kinds(void) { return @[YTMUWGKindWireGuard, YTMUWGKi
 
 - (void)tableView:(UITableView *)tableView didSelectRowAtIndexPath:(NSIndexPath *)indexPath {
     [tableView deselectRowAtIndexPath:indexPath animated:YES];
-    if (indexPath.section == WGSectionServer && (self.selectedWireGuard || indexPath.row == 4)) {
+    if (indexPath.section == WGSectionTunnel && indexPath.row == 3) {
+        [self offerRestart];
+    } else if (indexPath.section == WGSectionServer && (self.selectedWireGuard || indexPath.row == 4)) {
         [self saveConnection];
     } else if (indexPath.section == WGSectionProfile) {
         NSInteger action = indexPath.row - (NSInteger)self.profileRows.count;
