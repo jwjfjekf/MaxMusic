@@ -121,7 +121,7 @@ static NSArray<NSString *> *Kinds(void) { return @[YTMUWGKindWireGuard, YTMUWGKi
         endpoint = [endpoint stringByAppendingFormat:@"\n%@", WGLOC(@"WG_ENDPOINT_DNS", @"Host name: looked up once by the device's DNS to reach the server")];
     return @[
         @[WGLOC(@"WG_ADDRESS", @"Address"), [p[@"addresses"] componentsJoinedByString:@", "] ?: @"-"],
-        @[@"DNS", [[p[@"dns"] componentsJoinedByString:@", "] ?: @"-" stringByAppendingFormat:@"\n%@", WGLOC(@"WG_DNS_TUNNEL", @"Queried through the tunnel")]],
+        @[@"DNS", [p[@"dns"] componentsJoinedByString:@", "] ?: @"-"],
         @[WGLOC(@"WG_ENDPOINT", @"Endpoint"), endpoint],
         @[WGLOC(@"WG_OPTIONS", @"Options"), extra],
     ];
