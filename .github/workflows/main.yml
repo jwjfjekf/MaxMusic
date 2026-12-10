@@ -1,60 +1,42 @@
-name: Build and Release YTMusicUltimate
+name: Build and Release YTMusicUltimate (dylib)
 on:
   workflow_dispatch:
-    inputs: 
+    inputs:
       enable_rymd:
-       description: "Integrate Return-YouTube-Music-Dislikes (YTMusicUltimate)"
-       type: boolean
-       required: true
-       default: false
+        description: "Integrate Return-YouTube-Music-Dislikes (YTMusicUltimate)"
+        type: boolean
+        required: true
+        default: false
 
       enable_ytmabc:
-       description: "Integrate YTMABConfig (YTMusicUltimate)"
-       type: boolean
-       required: true
-       default: false
+        description: "Integrate YTMABConfig (YTMusicUltimate)"
+        type: boolean
+        required: true
+        default: false
 
       enable_youmusicpip:
-       description: "Integrate YouMusicPiP (YTMusicUltimate)"
-       type: boolean
-       required: true
-       default: false
+        description: "Integrate YouMusicPiP (YTMusicUltimate)"
+        type: boolean
+        required: true
+        default: false
 
       enable_volumeboostyt:
-       description: "Integrate VolumeBoostYT (YTMusicUltimate)"
-       type: boolean
-       required: true
-       default: false
+        description: "Integrate VolumeBoostYT (YTMusicUltimate)"
+        type: boolean
+        required: true
+        default: false
 
       enable_lastfm:
-       description: "Integrate Last.fm Scrobbler (YTMusicUltimate)"
-       type: boolean
-       required: true
-       default: false
+        description: "Integrate Last.fm Scrobbler (YTMusicUltimate)"
+        type: boolean
+        required: true
+        default: false
 
       enable_wireguard:
-       description: "App-local WireGuard (in-app tunnel, iOS 17+, no system VPN)"
-       type: boolean
-       required: true
-       default: false
-       
-      ipa_url:
-        description: "URL to the decrypted IPA file"
-        default: ""
+        description: "App-local WireGuard (in-app tunnel, iOS 17+, no system VPN)"
+        type: boolean
         required: true
-        type: string
-
-      display_name:
-        description: "App Name (Optional)"
-        default: "YouTube Music"
-        required: true
-        type: string
-
-      bundle_id:
-        description: "BundleID (Optional)"
-        default: "com.google.ios.youtubemusic"
-        required: true
-        type: string
+        default: false
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -62,7 +44,7 @@ concurrency:
 
 jobs:
   build:
-    name: Build app
+    name: Build dylib
     runs-on: macos-latest
     permissions:
       contents: write
@@ -78,18 +60,7 @@ jobs:
       - name: Hide sensitive inputs
         uses: levibostian/action-hide-sensitive-inputs@v1
         with:
-          exclude_inputs: bundle_id,display_name,enable_rymd,enable_ytmabc,enable_youmusicpip,enable_volumeboostyt,enable_lastfm,enable_wireguard
-
-      - name: Validate IPA URL
-        run: |
-          curl -L -r 0-1023 -o sample.part "${{ inputs.ipa_url }}" > /dev/null 2>&1
-          
-          file_type=$(file --mime-type -b sample.part)
-
-          if [[ "$file_type" != "application/x-ios-app" && "$file_type" != "application/zip" ]]; then
-            echo "::error::Validation failed: The file is not a valid IPA file. Detected type: $file_type."
-            exit 1
-          fi
+          exclude_inputs: enable_rymd,enable_ytmabc,enable_youmusicpip,enable_volumeboostyt,enable_lastfm,enable_wireguard
 
       - name: Install Dependencies
         run: brew install make ldid
@@ -126,17 +97,6 @@ jobs:
           git sparse-checkout set --no-cone iPhoneOS16.5.sdk
           git checkout
           mv *.sdk $THEOS/sdks
-
-      - name: Install cyan
-        run: pipx install --force https://github.com/asdfzxcvbn/pyzule-rw/archive/main.zip
-
-      - name: Download YouTube Music
-        run: wget "${{ inputs.ipa_url }}" --no-verbose -O ytm.ipa
-
-      - name: Get YouTube Music Version 
-        run: |
-          unzip -q ytm.ipa -d ytmextracted
-          echo "YTM_VERSION=$(grep -A 1 '<key>CFBundleVersion</key>' ytmextracted/Payload/YouTubeMusic.app/Info.plist | grep '<string>' | awk -F'[><]' '{print $3}')" >> $GITHUB_ENV
 
       - name: Clone YouTubeHeader
         run: |
@@ -255,8 +215,6 @@ jobs:
 
       - name: Patch YTMusicUltimate Korean localization
         run: |
-          # 이 워크플로는 저장소 소스를 빌드하지 않고 미리 빌드된 deb를 받아 쓰기 때문에
-          # layout/ 안의 ko.lproj가 반영되지 않는다. 받은 deb 안에 직접 넣어준다.
           KO_STRINGS="${{ github.workspace }}/main/layout/Library/Application Support/YTMusicUltimate.bundle/ko.lproj/Localizable.strings"
           if [ ! -f "$KO_STRINGS" ]; then
             echo "  ⏭️  ko.lproj/Localizable.strings 없음 — 한글 패치 건너뜀"
@@ -275,22 +233,17 @@ jobs:
 
           BUNDLE=$(find data_extracted -type d -name 'YTMusicUltimate.bundle' | head -1)
           if [ -z "$BUNDLE" ]; then
-            echo "::error::deb 안에서 YTMusicUltimate.bundle 폴더를 찾지 못했습니다. deb 내부 구조:"
-            find data_extracted -maxdepth 6 | head -50
+            echo "::error::deb 안에서 YTMusicUltimate.bundle 폴더를 찾지 못했습니다."
             exit 1
           fi
-          echo "  🔤 [YTMusicUltimate] 번들 위치: $BUNDLE"
           mkdir -p "$BUNDLE/ko.lproj"
           cp "$KO_STRINGS" "$BUNDLE/ko.lproj/Localizable.strings"
 
-          # data.tar를 gzip으로 다시 패키징
           cd data_extracted
           tar --numeric-owner --owner=0 --group=0 -cf ../data.tar .
           cd ..
           gzip -f -9 data.tar
 
-          # macOS의 ar은 정적 라이브러리(.a)용이라 새 아카이브 생성 시 ranlib이 .deb를 깨뜨린다.
-          # OS ar에 의존하지 않고 Python으로 공용 ar 포맷을 직접 만든다.
           python3 - "$DEB" "$CONTROL_MEMBER" << 'PYEOF'
           import sys
 
@@ -320,19 +273,10 @@ jobs:
                   out.write(data)
                   if len(data) % 2 == 1:
                       out.write(b"\n")
-          print(f"  📦 [YTMusicUltimate] 재패키징 완료: {out_path}")
           PYEOF
 
-          # 재패키징 결과 검증 (깨진 deb가 cyan까지 넘어가지 않도록)
-          SIZE=$(stat -f%z "$DEB")
-          echo "  📏 재패키징된 deb 크기: $SIZE bytes"
-          if [ "$SIZE" -lt 10000 ]; then
-            echo "::error::재패키징된 deb가 비정상적으로 작습니다 ($SIZE bytes)."
-            exit 1
-          fi
           cd "${{ github.workspace }}"
           rm -rf "$WORKDIR"
-          echo "  ✅ [YTMusicUltimate] ko.lproj 삽입 완료"
 
       - name: Extract YTMusicUltimate dylib
         run: |
@@ -351,31 +295,18 @@ jobs:
           cp "$DYLIB" "${{ github.workspace }}/YTMusicUltimate.dylib"
           rm -rf "$WORKDIR"
 
-      - name: Set release naming
-        run: |
-          echo "RELEASE_PREFIX=YTMusicUltimate" >> "$GITHUB_ENV"
-          echo "TAG_PREFIX=YTMusicUltimate" >> "$GITHUB_ENV"
-
-      - name: Inject tweaks into provided IPA
-        run: |
-          cyan -i ytm.ipa -o ${{ env.RELEASE_PREFIX }}_2.4.1_${{ env.YTM_VERSION }}.ipa -uwf *.deb -n "${{ inputs.display_name }}" -b ${{ inputs.bundle_id }}
-
-      - name: Upload Build Artifacts (IPA & dylib)
+      - name: Upload Build Artifacts (dylib)
         uses: actions/upload-artifact@v4
         with:
-          name: YTMusicUltimate-${{ env.YTM_VERSION }}
-          path: |
-            ${{ env.RELEASE_PREFIX }}_2.4.1_${{ env.YTM_VERSION }}.ipa
-            YTMusicUltimate.dylib
+          name: YTMusicUltimate-dylib-${{ github.run_number }}
+          path: YTMusicUltimate.dylib
 
       - name: Create Release
         uses: softprops/action-gh-release@v3
         with:
-          tag_name: ${{ env.TAG_PREFIX }}_${{ env.YTM_VERSION }}_2.4.1_(${{ github.run_number }})
-          name: ${{ env.RELEASE_PREFIX }} 2.4.1 and ${{ env.YTM_VERSION }}
-          files: |
-            ${{ env.RELEASE_PREFIX }}_2.4.1_${{ env.YTM_VERSION }}.ipa
-            YTMusicUltimate.dylib
+          tag_name: YTMusicUltimate_2.4.1_(${{ github.run_number }})
+          name: YTMusicUltimate 2.4.1 (${{ github.run_number }})
+          files: YTMusicUltimate.dylib
           draft: true
 
       - name: Output Release URL
