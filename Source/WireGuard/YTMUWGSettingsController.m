@@ -43,8 +43,8 @@ typedef NS_ENUM(NSInteger, WGCheckRow) { WGCheckCountry, WGCheckConnection, WGCh
     self.hostField = [self field:@"proxy.example.com" text:server[@"host"]];
     self.portField = [self field:@"8080" text:server[@"port"]];
     self.portField.keyboardType = UIKeyboardTypeNumberPad;
-    self.userField = [self field:WGLOC(@"WG_OPTIONAL", @"optional") text:server[@"username"]];
-    self.passField = [self field:YTMUWGHasStoredProxyPassword() ? WGLOC(@"WG_PASSWORD_SAVED", @"saved (leave empty to keep)") : WGLOC(@"WG_OPTIONAL", @"optional") text:nil];
+    self.userField = [self field:@"optional" text:server[@"username"]];
+    self.passField = [self field:YTMUWGHasStoredProxyPassword() ? @"saved (leave empty to keep)" : @"optional" text:nil];
     self.passField.secureTextEntry = YES;
     self.tableView.keyboardDismissMode = UIScrollViewKeyboardDismissModeOnDrag;
     self.tableView.rowHeight = UITableViewAutomaticDimension;
@@ -88,25 +88,25 @@ static NSArray<NSString *> *Kinds(void) { return @[YTMUWGKindWireGuard, YTMUWGKi
     YTMUWGState state = YTMUWGCurrentState();
     NSString *text;
     switch (state) {
-        case YTMUWGStateOff: text = WGLOC(@"WG_STATE_OFF", @"Off in this launch"); break;
-        case YTMUWGStateUnsupported: text = WGLOC(@"WG_STATE_UNSUPPORTED", @"Requires iOS 17 or later"); break;
-        case YTMUWGStateWaitingProfile: text = WGLOC(@"WG_STATE_WAITING", @"Waiting for Keychain (unlock the device)"); break;
-        case YTMUWGStateStarting: text = WGLOC(@"WG_STATE_STARTING", @"Starting"); break;
-        case YTMUWGStateRunning: text = WGLOC(@"WG_STATE_RUNNING", @"Running"); break;
-        case YTMUWGStateFailed: text = WGLOC(@"WG_STATE_FAILED", @"Failed — app traffic is blocked, not sent directly"); break;
-        case YTMUWGStateExternalProxy: text = [NSString stringWithFormat:WGLOC(@"WG_STATE_PROXY", @"%@ proxy applied"), YTMUWGActiveKind().uppercaseString]; break;
-        case YTMUWGStateBlocked: text = WGLOC(@"WG_STATE_BLOCKED", @"Settings unusable — app traffic is blocked, not sent directly"); break;
+        case YTMUWGStateOff: text = @"Off in this launch"; break;
+        case YTMUWGStateUnsupported: text = @"Requires iOS 17 or later"; break;
+        case YTMUWGStateWaitingProfile: text = @"Waiting for Keychain (unlock the device)"; break;
+        case YTMUWGStateStarting: text = @"Starting"; break;
+        case YTMUWGStateRunning: text = @"Running"; break;
+        case YTMUWGStateFailed: text = @"Failed — app traffic is blocked, not sent directly"; break;
+        case YTMUWGStateExternalProxy: text = [NSString stringWithFormat:@"%@ proxy applied", YTMUWGActiveKind().uppercaseString]; break;
+        case YTMUWGStateBlocked: text = @"Settings unusable — app traffic is blocked, not sent directly"; break;
     }
     if (state == YTMUWGStateRunning) {
         NSDictionary *status = YTMUWGEngineStatus();
         long long age = [status[@"handshakeAgeSec"] longLongValue];
-        NSString *handshake = age < 0 ? WGLOC(@"WG_HANDSHAKE_NONE", @"no handshake yet")
-                                      : [NSString stringWithFormat:WGLOC(@"WG_HANDSHAKE_AGO", @"handshake %lld s ago"), age];
+        NSString *handshake = age < 0 ? @"no handshake yet"
+                                      : [NSString stringWithFormat:@"handshake %lld s ago", age];
         text = [NSString stringWithFormat:@"%@ · %@", text, handshake];
     }
     BOOL kindChanged = YTMUWGActiveThisLaunch() && ![YTMUWGActiveKind() isEqualToString:YTMUWGSettingKind()];
     if ((YTMUWGSettingEnabled() != YTMUWGActiveThisLaunch() || kindChanged) && state != YTMUWGStateUnsupported)
-        text = [text stringByAppendingFormat:@"\n%@", WGLOC(@"WG_RESTART_NEEDED", @"Restart the app to apply the change")];
+        text = [text stringByAppendingFormat:@"\n%@", @"Restart the app to apply the change"];
     return text;
 }
 
@@ -148,12 +148,12 @@ static NSArray<NSString *> *Kinds(void) { return @[YTMUWGKindWireGuard, YTMUWGKi
 
 - (NSString *)tableView:(UITableView *)tableView titleForHeaderInSection:(NSInteger)section {
     switch (section) {
-        case WGSectionTunnel: return WGLOC(@"WG_SECTION_TUNNEL", @"Connection");
-        case WGSectionServer: return self.selectedWireGuard ? nil : WGLOC(@"WG_SECTION_SERVER", @"Proxy server");
+        case WGSectionTunnel: return @"Connection";
+        case WGSectionServer: return self.selectedWireGuard ? nil : @"Proxy server";
         case WGSectionProfile: return self.selectedWireGuard ? WGLOC(@"WG_SECTION_PROFILE", @"WireGuard profile") : nil;
-        case WGSectionChecks: return WGLOC(@"WG_SECTION_CHECKS", @"Checks");
-        case WGSectionAdvanced: return WGLOC(@"WG_SECTION_ADVANCED", @"Advanced");
-        case WGSectionResult: return self.resultText.length ? WGLOC(@"WG_SECTION_RESULT", @"Result") : nil;
+        case WGSectionChecks: return @"Checks";
+        case WGSectionAdvanced: return @"Advanced";
+        case WGSectionResult: return self.resultText.length ? @"Result" : nil;
     }
     return nil;
 }
@@ -161,16 +161,16 @@ static NSArray<NSString *> *Kinds(void) { return @[YTMUWGKindWireGuard, YTMUWGKi
 - (NSString *)tableView:(UITableView *)tableView titleForFooterInSection:(NSInteger)section {
     switch (section) {
         case WGSectionTunnel:
-            return WGLOC(@"WG_FOOTER_TUNNEL", @"No system VPN or network extension is used. YouTube Music's own requests and music streams go through WireGuard inside this app, or through the proxy server you enter. If it fails, requests fail instead of going direct. Restart the app after changing this. Requires iOS 17.");
+            return @"No system VPN or network extension is used. YouTube Music's own requests and music streams go through WireGuard inside this app, or through the proxy server you enter. If it fails, requests fail instead of going direct. Restart the app after changing this. Requires iOS 17.";
         case WGSectionServer:
-            return self.selectedWireGuard ? nil : WGLOC(@"WG_FOOTER_SERVER", @"HTTP and HTTPS use HTTP CONNECT (HTTPS encrypts the connection to the proxy and checks its certificate). Host names are resolved by the proxy server. The password is stored in the Keychain. YTMusicUltimate downloads (FFmpeg) work only with HTTP proxies; with HTTPS or SOCKS5 they are blocked instead of going direct.");
+            return self.selectedWireGuard ? nil : @"HTTP and HTTPS use HTTP CONNECT (HTTPS encrypts the connection to the proxy and checks its certificate). Host names are resolved by the proxy server. The password is stored in the Keychain. YTMusicUltimate downloads (FFmpeg) work only with HTTP proxies; with HTTPS or SOCKS5 they are blocked instead of going direct.";
         case WGSectionProfile:
             if (!self.selectedWireGuard) return nil;
-            return WGLOC(@"WG_FOOTER_PROFILE", @"Standard WireGuard .conf with one [Peer] and AllowedIPs 0.0.0.0/0. The private key is stored only in this device's Keychain and is never shown or copied into diagnostics.");
+            return @"Standard WireGuard .conf with one [Peer] and AllowedIPs 0.0.0.0/0. The private key is stored only in this device's Keychain and is never shown or copied into diagnostics.";
         case WGSectionChecks:
-            return WGLOC(@"WG_FOOTER_CHECKS", @"A successful country check does not mean music will play. Also test playback, next track and lock-screen playback, then copy the diagnostics right after any playback error.");
+            return @"A successful country check does not mean music will play. Also test playback, next track and lock-screen playback, then copy the diagnostics right after any playback error.";
         case WGSectionAdvanced:
-            return WGLOC(@"WG_FOOTER_ADVANCED", @"For YouTube Music versions not verified yet: force the music loader's networkStackType to 0 (URLSession). Leave off unless the diagnostics show Envoy loader tasks.");
+            return @"For YouTube Music versions not verified yet: force the music loader's networkStackType to 0 (URLSession). Leave off unless the diagnostics show Envoy loader tasks.";
     }
     return nil;
 }
@@ -185,7 +185,7 @@ static NSArray<NSString *> *Kinds(void) { return @[YTMUWGKindWireGuard, YTMUWGKi
 
     if (indexPath.section == WGSectionTunnel) {
         if (row == 0) {
-            cell.textLabel.text = WGLOC(@"WG_ENABLE", @"Use this connection in the app");
+            cell.textLabel.text = @"Use this connection in the app";
             cell.accessoryView = self.enabledSwitch;
             self.enabledSwitch.enabled = YTMUWGIsSupportedOS();
         } else if (row == 1) {
@@ -199,16 +199,16 @@ static NSArray<NSString *> *Kinds(void) { return @[YTMUWGKindWireGuard, YTMUWGKi
                 [self.kindControl.bottomAnchor constraintEqualToAnchor:cell.contentView.bottomAnchor constant:-8],
                 [self.kindControl.leadingAnchor constraintEqualToAnchor:cell.contentView.layoutMarginsGuide.leadingAnchor]]];
         } else {
-            cell.textLabel.text = WGLOC(@"WG_STATUS", @"Status");
+            cell.textLabel.text = @"Status";
             cell.detailTextLabel.text = [self stateLine];
         }
     } else if (indexPath.section == WGSectionServer) {
         if (self.selectedWireGuard || row == 4) {
-            cell.textLabel.text = WGLOC(@"WG_SAVE_CONNECTION", @"Save this connection type");
+            cell.textLabel.text = @"Save this connection type";
             cell.textLabel.textColor = UIColor.systemBlueColor;
             cell.selectionStyle = UITableViewCellSelectionStyleDefault;
         } else {
-            NSArray *labels = @[WGLOC(@"WG_SERVER", @"Server"), WGLOC(@"WG_PORT", @"Port"), WGLOC(@"WG_USERNAME", @"User name"), WGLOC(@"WG_PASSWORD", @"Password")];
+            NSArray *labels = @[@"Server", @"Port", @"User name", @"Password"];
             NSArray *fields = @[self.hostField, self.portField, self.userField, self.passField];
             cell.textLabel.text = labels[row];
             UITextField *field = fields[row];
@@ -222,7 +222,7 @@ static NSArray<NSString *> *Kinds(void) { return @[YTMUWGKindWireGuard, YTMUWGKi
             cell.detailTextLabel.text = rows[row][1];
         } else {
             NSInteger action = row - (NSInteger)rows.count;
-            NSArray *titles = @[self.profile ? WGLOC(@"WG_REIMPORT_FILE", @"Replace from .conf file") : WGLOC(@"WG_IMPORT_FILE", @"Import .conf file"),
+            NSArray *titles = @[self.profile ? @"Replace from .conf file" : WGLOC(@"WG_IMPORT_FILE", @"Import .conf file"),
                                 WGLOC(@"WG_IMPORT_PASTEBOARD", @"Import from clipboard"),
                                 WGLOC(@"WG_DELETE_PROFILE", @"Delete profile")];
             cell.textLabel.text = titles[action];
@@ -230,15 +230,15 @@ static NSArray<NSString *> *Kinds(void) { return @[YTMUWGKindWireGuard, YTMUWGKi
             cell.selectionStyle = UITableViewCellSelectionStyleDefault;
         }
     } else if (indexPath.section == WGSectionChecks) {
-        NSArray *titles = @[WGLOC(@"WG_CHECK_COUNTRY", @"Check country and exit IP"),
-                            WGLOC(@"WG_CHECK_CONNECTION", @"Run connection diagnostics (DNS · HTTPS · 206)"),
-                            WGLOC(@"WG_CHECK_SCAN", @"Scan transport classes of this version"),
-                            WGLOC(@"WG_CHECK_COPY", @"Copy diagnostics")];
+        NSArray *titles = @[@"Check country and exit IP",
+                            @"Run connection diagnostics (DNS · HTTPS · 206)",
+                            @"Scan transport classes of this version",
+                            @"Copy diagnostics"];
         cell.textLabel.text = titles[row];
         cell.textLabel.textColor = self.busy && row < WGCheckCopy ? UIColor.secondaryLabelColor : UIColor.systemBlueColor;
         cell.selectionStyle = UITableViewCellSelectionStyleDefault;
     } else if (indexPath.section == WGSectionAdvanced) {
-        cell.textLabel.text = WGLOC(@"WG_FORCE_STACK", @"Force URLSession music loader (unverified versions)");
+        cell.textLabel.text = @"Force URLSession music loader (unverified versions)";
         cell.accessoryView = self.forceSwitch;
     } else {
         cell.textLabel.text = self.resultText;
@@ -276,8 +276,8 @@ static NSArray<NSString *> *Kinds(void) { return @[YTMUWGKindWireGuard, YTMUWGKi
 - (void)offerRestart {
     UIAlertController *alert = [UIAlertController alertControllerWithTitle:WGLOC(@"WG_RESTART_TITLE", @"Restart required")
         message:WGLOC(@"WG_RESTART_MESSAGE", @"Fully close and reopen YouTube Music to apply this setting.") preferredStyle:UIAlertControllerStyleAlert];
-    [alert addAction:[UIAlertAction actionWithTitle:WGLOC(@"WG_LATER", @"Later") style:UIAlertActionStyleCancel handler:nil]];
-    [alert addAction:[UIAlertAction actionWithTitle:WGLOC(@"WG_CLOSE_NOW", @"Close app now") style:UIAlertActionStyleDestructive handler:^(UIAlertAction *action) {
+    [alert addAction:[UIAlertAction actionWithTitle:WGLOC(@"WG_CANCEL", @"Cancel") style:UIAlertActionStyleCancel handler:nil]];
+    [alert addAction:[UIAlertAction actionWithTitle:WGLOC(@"WG_RESTART", @"Restart") style:UIAlertActionStyleDestructive handler:^(UIAlertAction *action) {
         SEL suspend = NSSelectorFromString(@"suspend");
         if ([UIApplication.sharedApplication respondsToSelector:suspend])
             ((void (*)(id, SEL))objc_msgSend)(UIApplication.sharedApplication, suspend);
@@ -295,22 +295,22 @@ static NSArray<NSString *> *Kinds(void) { return @[YTMUWGKindWireGuard, YTMUWGKi
         return;
     }
     self.passField.text = nil;
-    self.passField.placeholder = YTMUWGHasStoredProxyPassword() ? WGLOC(@"WG_PASSWORD_SAVED", @"saved (leave empty to keep)") : WGLOC(@"WG_OPTIONAL", @"optional");
+    self.passField.placeholder = YTMUWGHasStoredProxyPassword() ? @"saved (leave empty to keep)" : @"optional";
     [self reloadState];
     if (YTMUWGSettingEnabled() || YTMUWGActiveThisLaunch()) [self offerRestart];
-    else [self alert:WGLOC(@"WG_SAVED", @"Saved") message:WGLOC(@"WG_SAVED_ENABLE", @"Turn on \"Use this connection in the app\", then restart the app.")];
+    else [self alert:WGLOC(@"WG_SAVED", @"Saved") message:@"Turn on \"Use this connection in the app\", then restart the app."];
 }
 
 - (void)toggleEnabled:(UISwitch *)sender {
     if (sender.on && !YTMUWGIsSupportedOS()) {
         sender.on = NO;
-        [self alert:WGLOC(@"WG_UNSUPPORTED_TITLE", @"Not supported") message:WGLOC(@"WG_STATE_UNSUPPORTED", @"Requires iOS 17 or later")];
+        [self alert:@"Not supported" message:@"Requires iOS 17 or later"];
         return;
     }
     BOOL wireguard = [YTMUWGSettingKind() isEqualToString:YTMUWGKindWireGuard];
     if (sender.on && !wireguard && ![YTMUWGSettingExternalProxy()[@"host"] length]) {
         sender.on = NO;
-        [self alert:WGLOC(@"WG_NO_SERVER_TITLE", @"No proxy server") message:WGLOC(@"WG_NO_SERVER", @"Enter the proxy server and tap \"Save this connection type\" first.")];
+        [self alert:@"No proxy server" message:@"Enter the proxy server and tap \"Save this connection type\" first."];
         return;
     }
     if (sender.on && wireguard && !YTMUWGHasProfile()) {
@@ -380,11 +380,11 @@ static NSArray<NSString *> *Kinds(void) { return @[YTMUWGKindWireGuard, YTMUWGKi
 
 - (void)confirmDelete {
     UIAlertController *alert = [UIAlertController alertControllerWithTitle:WGLOC(@"WG_DELETE_PROFILE", @"Delete profile")
-        message:WGLOC(@"WG_DELETE_MESSAGE", @"The profile is removed from the Keychain and the tunnel is turned off after restart.") preferredStyle:UIAlertControllerStyleAlert];
+        message:@"The profile is removed from the Keychain and the tunnel is turned off after restart." preferredStyle:UIAlertControllerStyleAlert];
     [alert addAction:[UIAlertAction actionWithTitle:WGLOC(@"WG_CANCEL", @"Cancel") style:UIAlertActionStyleCancel handler:nil]];
-    [alert addAction:[UIAlertAction actionWithTitle:WGLOC(@"WG_DELETE", @"Delete") style:UIAlertActionStyleDestructive handler:^(UIAlertAction *action) {
+    [alert addAction:[UIAlertAction actionWithTitle:@"Delete" style:UIAlertActionStyleDestructive handler:^(UIAlertAction *action) {
         NSString *reason = nil;
-        if (!YTMUWGDeleteProfile(&reason)) [self alert:WGLOC(@"WG_DELETE_FAILED", @"Could not delete") message:reason ?: @""];
+        if (!YTMUWGDeleteProfile(&reason)) [self alert:@"Could not delete" message:reason ?: @""];
         [self reloadState];
         [self offerRestart];
     }]];
@@ -401,8 +401,8 @@ static NSArray<NSString *> *Kinds(void) { return @[YTMUWGKindWireGuard, YTMUWGKi
 
 - (BOOL)requireActive {
     if (YTMUWGActiveThisLaunch()) return YES;
-    [self alert:WGLOC(@"WG_NOT_ACTIVE_TITLE", @"Tunnel is not active")
-        message:WGLOC(@"WG_NOT_ACTIVE", @"Turn it on, then fully close and reopen the app. Turn off any system VPN before checking.")];
+    [self alert:@"Tunnel is not active"
+        message:@"Turn it on, then fully close and reopen the app. Turn off any system VPN before checking."];
     return NO;
 }
 
@@ -425,7 +425,7 @@ static NSString *ErrorText(NSError *error) {
 
 - (void)runCountryCheck {
     if (![self requireActive]) return;
-    [self setBusy:YES text:WGLOC(@"WG_CHECKING", @"Checking through the tunnel…")];
+    [self setBusy:YES text:@"Checking through the tunnel…"];
     [self fetch:@"https://www.cloudflare.com/cdn-cgi/trace" range:nil completion:^(NSHTTPURLResponse *response, NSData *data, NSError *error, NSTimeInterval seconds) {
         NSString *ip = nil, *loc = nil;
         NSString *body = data ? [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding] : nil;
@@ -435,10 +435,10 @@ static NSString *ErrorText(NSError *error) {
         }
         NSString *text;
         if (error || response.statusCode != 200 || !ip.length || !loc.length) {
-            text = [NSString stringWithFormat:@"%@\n%@ HTTP %ld", WGLOC(@"WG_COUNTRY_FAILED", @"Country check failed."), ErrorText(error), (long)response.statusCode];
+            text = [NSString stringWithFormat:@"%@\n%@ HTTP %ld", @"Country check failed.", ErrorText(error), (long)response.statusCode];
             self.checks[@"country"] = [NSString stringWithFormat:@"failed %@ HTTP %ld", ErrorText(error), (long)response.statusCode];
         } else {
-            text = [NSString stringWithFormat:WGLOC(@"WG_COUNTRY_RESULT", @"Country: %@\nExit IP: %@\n\nThis only proves the tunnel works. Now play a song, skip to the next one and try lock-screen playback."), loc, ip];
+            text = [NSString stringWithFormat:@"Country: %@\nExit IP: %@\n\nThis only proves the tunnel works. Now play a song, skip to the next one and try lock-screen playback.", loc, ip];
             self.checks[@"country"] = [NSString stringWithFormat:@"%@ exit %@ (%.1f s)", loc, ip, seconds];
         }
         [self setBusy:NO text:text];
@@ -447,11 +447,11 @@ static NSString *ErrorText(NSError *error) {
 
 - (void)runConnectionChecks {
     if (![self requireActive]) return;
-    [self setBusy:YES text:WGLOC(@"WG_CHECKING", @"Checking through the tunnel…")];
+    [self setBusy:YES text:@"Checking through the tunnel…"];
     NSMutableArray<NSString *> *lines = [NSMutableArray array];
     if (![YTMUWGActiveKind() isEqualToString:YTMUWGKindWireGuard]) {
         // External proxy: URLSession sends host names to the proxy (CONNECT / SOCKS5).
-        [lines addObject:WGLOC(@"WG_DNS_BY_PROXY", @"DNS: resolved by the proxy server")];
+        [lines addObject:@"DNS: resolved by the proxy server"];
         self.checks[@"dns"] = @"resolved by external proxy";
         [self checkHTTPS:lines];
         return;
@@ -506,12 +506,12 @@ static NSString *ErrorText(NSError *error) {
 
 - (void)finishChecks:(NSMutableArray<NSString *> *)lines {
     [lines addObject:@""];
-    [lines addObject:WGLOC(@"WG_CHECKS_NOTE", @"These checks do not prove music playback. Test real playback too.")];
+    [lines addObject:@"These checks do not prove music playback. Test real playback too."];
     [self setBusy:NO text:[lines componentsJoinedByString:@"\n"]];
 }
 
 - (void)runScan {
-    [self setBusy:YES text:WGLOC(@"WG_SCANNING", @"Scanning…")];
+    [self setBusy:YES text:@"Scanning…"];
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
         NSArray *lines = YTMUWGScanTransportClasses();
         dispatch_async(dispatch_get_main_queue(), ^{
@@ -528,8 +528,8 @@ static NSString *ErrorText(NSError *error) {
     UIPasteboard.generalPasteboard.string = report;
     self.resultText = report;
     [self.tableView reloadData];
-    [self alert:WGLOC(@"WG_COPIED_TITLE", @"Diagnostics copied")
-        message:WGLOC(@"WG_COPIED", @"Only counters, HTTP status codes and error codes were copied. Keys, tokens, song URLs and full IP addresses are removed.")];
+    [self alert:@"Diagnostics copied"
+        message:@"Only counters, HTTP status codes and error codes were copied. Keys, tokens, song URLs and full IP addresses are removed."];
 }
 
 @end
