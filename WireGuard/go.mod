@@ -12,6 +12,6 @@ require (
 	github.com/google/btree v1.1.3
 	golang.org/x/sys v0.51.0
 	golang.org/x/time v0.16.0
-	golang.zx2c4.com/wintun v0.0.0-20261106175824-f7950ee936b8
-	gvisor.dev/gvisor v0.0.0-20261210033521-cc97c92236ee
+	golang.zx2c4.com/wintun v0.0.0-20230126152724-0fa3db229ce2
+	gvisor.dev/gvisor v0.0.0-20261210173154-98dcc4c01de1
 )
