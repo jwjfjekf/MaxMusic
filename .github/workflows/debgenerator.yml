@@ -47,14 +47,14 @@ jobs:
 
     steps:
       - name: Checkout Main
-        uses: actions/checkout@v7.1.0
+        uses: actions/checkout@v7.0.1
         with:
           path: main
           ref: ${{ github.ref }}
           submodules: recursive
 
       - name: Hide sensitive inputs
-        uses: levibostian/action-hide-sensitive-inputs@v1
+        uses: levibostian/action-hide-sensitive-inputs@v1.2.1
         with:
           exclude_inputs: enable_rymd,enable_ytmabc,enable_youmusicpip,enable_volumeboostyt
 
@@ -78,7 +78,7 @@ jobs:
 
       - name: Setup Theos
         if: steps.theos.outputs.cache-hit != 'true'
-        uses: actions/checkout@v7.1.0
+        uses: actions/checkout@v7.0.1
         with:
           repository: theos/theos
           ref: 9bc73406cf80b711ef4d02c15ff1dedc4478a275
@@ -190,7 +190,7 @@ jobs:
           ls -lh output/*.deb
 
       - name: Create Release
-        uses: softprops/action-gh-release@v3
+        uses: softprops/action-gh-release@v3.0.5
         with:
           tag_name: DEBS-${{ github.run_number }}
           name: Built debs
