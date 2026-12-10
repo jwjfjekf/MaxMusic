@@ -77,7 +77,6 @@
     NSArray *settingsData = @[
         @{@"key": @"noAds"},
         @{@"key": @"backgroundPlayback"},
-        @{@"key": @"premiumWorkaround"},
     ];
 
     NSDictionary *data = settingsData[sender.tag];
