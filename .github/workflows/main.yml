@@ -246,14 +246,6 @@ jobs:
         if: ${{ inputs.enable_wireguard }}
         run: main/WireGuard/build-ios.sh
 
-      - name: Scan YouTube Music transport classes (WireGuard)
-        if: ${{ inputs.enable_wireguard }}
-        run: |
-          python3 -I main/tools/ytm_transport_scan.py ytm.ipa --markdown | tee -a "$GITHUB_STEP_SUMMARY"
-          if [ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' ytmextracted/Payload/YouTubeMusic.app/Info.plist)" != "9.42.2" ]; then
-            echo "::warning::WireGuard transport patches were verified on YouTube Music 9.42.2. For this version the music-loader patch is decided at runtime; check the in-app diagnostics after playback."
-          fi
-
       - name: Build Modified YTMusicUltimate Tweak
         run: |
           WG_FLAG=""
@@ -367,19 +359,6 @@ jobs:
       - name: Inject tweaks into provided IPA
         run: |
           cyan -i ytm.ipa -o ${{ env.RELEASE_PREFIX }}_2.4.1_${{ env.YTM_VERSION }}.ipa -uwf *.deb -n "${{ inputs.display_name }}" -b ${{ inputs.bundle_id }}
-
-      - name: Build and inject widget storage bridge
-        env:
-          BUILT_IPA: ${{ env.RELEASE_PREFIX }}_2.4.1_${{ env.YTM_VERSION }}.ipa
-        run: |
-          bash main/scripts/build-repair.sh "$RUNNER_TEMP/YTMUPlaybackRepair.dylib" --groups-only
-          python3 main/scripts/patch-repair.py "$BUILT_IPA" "$BUILT_IPA.repaired.ipa" --dylib "$RUNNER_TEMP/YTMUPlaybackRepair.dylib"
-          mv "$BUILT_IPA.repaired.ipa" "$BUILT_IPA"
-
-      - name: Verify widget extensions survived packaging
-        env:
-          BUILT_IPA: ${{ env.RELEASE_PREFIX }}_2.4.1_${{ env.YTM_VERSION }}.ipa
-        run: python3 main/scripts/check-widgets.py ytm.ipa "$BUILT_IPA"
 
       - name: Upload Build Artifacts (IPA & dylib)
         uses: actions/upload-artifact@v4
