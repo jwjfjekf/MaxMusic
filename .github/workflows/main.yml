@@ -233,7 +233,7 @@ jobs:
 
       - name: Set up Go (WireGuard)
         if: ${{ inputs.enable_wireguard }}
-        uses: actions/setup-go@v6.5.0
+        uses: actions/setup-go@v7.1.0
         with:
           go-version-file: main/WireGuard/go.mod
           cache-dependency-path: main/WireGuard/go.sum
