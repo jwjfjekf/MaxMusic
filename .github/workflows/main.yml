@@ -238,6 +238,10 @@ jobs:
           go-version-file: main/WireGuard/go.mod
           cache-dependency-path: main/WireGuard/go.sum
 
+      - name: Tidy Go modules (WireGuard)
+        if: ${{ inputs.enable_wireguard }}
+        run: cd main/WireGuard && go mod tidy
+
       - name: Build WireGuard engine (iOS arm64)
         if: ${{ inputs.enable_wireguard }}
         run: main/WireGuard/build-ios.sh
