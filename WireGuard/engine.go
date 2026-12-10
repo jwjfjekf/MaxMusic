@@ -332,11 +332,11 @@ func (e *Engine) dial(host string, port int) (net.Conn, error) {
 	if shouldTunnel(host) {
 		target := host
 		if isIP != nil {
-			if network := "ip4"
+			network := "ip4"
 			if e.hasIPv6 {
 				network = "ip"
 			}
-			addrs, rerr := net.DefaultResolver.LookupNetIP(ctx, network, host); rerr == nil && len(addrs) > 0 {
+			if addrs, rerr := net.DefaultResolver.LookupNetIP(ctx, network, host); rerr == nil && len(addrs) > 0 {
 				target = addrs[0].Unmap().String()
 			}
 		}
