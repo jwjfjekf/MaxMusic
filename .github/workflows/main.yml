@@ -296,13 +296,13 @@ jobs:
           rm -rf "$WORKDIR"
 
       - name: Upload Build Artifacts (dylib)
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: YTMusicUltimate-dylib-${{ github.run_number }}
           path: YTMusicUltimate.dylib
 
       - name: Create Release
-        uses: softprops/action-gh-release@v3
+        uses: softprops/action-gh-release@v3.0.5
         with:
           tag_name: YTMusicUltimate_2.4.1_(${{ github.run_number }})
           name: YTMusicUltimate 2.4.1 (${{ github.run_number }})
