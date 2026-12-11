@@ -199,13 +199,21 @@ typedef NS_ENUM(NSInteger, WGSection) { WGSectionTunnel, WGSectionProfile, WGSec
 }
 
 - (void)confirmDelete {
-    NSString *reason = nil;
-    if (!YTMUWGDeleteProfile(&reason)) {
-        [self alert:WGLOC(@"WG_SAVE_FAILED", @"Could not save") message:reason ?: @""];
-        return;
-    }
-    [self reloadState];
-    if (YTMUWGSettingEnabled() || YTMUWGActiveThisLaunch()) [self offerRestart];
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:WGLOC(@"WG_RESTART_TITLE", @"Restart required")
+        message:WGLOC(@"WG_RESTART_MESSAGE", @"Fully close and reopen YouTube Music to apply this setting.") preferredStyle:UIAlertControllerStyleAlert];
+    [alert addAction:[UIAlertAction actionWithTitle:WGLOC(@"WG_CANCEL", @"Cancel") style:UIAlertActionStyleCancel handler:nil]];
+    [alert addAction:[UIAlertAction actionWithTitle:WGLOC(@"WG_RESTART", @"Restart") style:UIAlertActionStyleDestructive handler:^(UIAlertAction *action) {
+        NSString *reason = nil;
+        if (!YTMUWGDeleteProfile(&reason)) {
+            [self alert:WGLOC(@"WG_SAVE_FAILED", @"Could not save") message:reason ?: @""];
+            return;
+        }
+        SEL suspend = NSSelectorFromString(@"suspend");
+        if ([UIApplication.sharedApplication respondsToSelector:suspend])
+            ((void (*)(id, SEL))objc_msgSend)(UIApplication.sharedApplication, suspend);
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.8 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ exit(0); });
+    }]];
+    [self presentViewController:alert animated:YES completion:nil];
 }
 
 @end
