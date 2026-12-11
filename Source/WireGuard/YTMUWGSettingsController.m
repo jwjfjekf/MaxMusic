@@ -199,16 +199,13 @@ typedef NS_ENUM(NSInteger, WGSection) { WGSectionTunnel, WGSectionProfile, WGSec
 }
 
 - (void)confirmDelete {
-    UIAlertController *alert = [UIAlertController alertControllerWithTitle:WGLOC(@"WG_DELETE_PROFILE", @"Delete profile")
-        message:WGLOC(@"WG_RESTART_MESSAGE", @"Fully close and reopen YouTube Music to apply this setting.") preferredStyle:UIAlertControllerStyleAlert];
-    [alert addAction:[UIAlertAction actionWithTitle:WGLOC(@"WG_CANCEL", @"Cancel") style:UIAlertActionStyleCancel handler:nil]];
-    [alert addAction:[UIAlertAction actionWithTitle:WGLOC(@"WG_DELETE_PROFILE", @"Delete profile") style:UIAlertActionStyleDestructive handler:^(UIAlertAction *action) {
-        NSString *reason = nil;
-        if (!YTMUWGDeleteProfile(&reason)) [self alert:WGLOC(@"WG_SAVE_FAILED", @"Could not save") message:reason ?: @""];
-        [self reloadState];
-        if (YTMUWGSettingEnabled() || YTMUWGActiveThisLaunch()) [self offerRestart];
-    }]];
-    [self presentViewController:alert animated:YES completion:nil];
+    NSString *reason = nil;
+    if (!YTMUWGDeleteProfile(&reason)) {
+        [self alert:WGLOC(@"WG_SAVE_FAILED", @"Could not save") message:reason ?: @""];
+        return;
+    }
+    [self reloadState];
+    if (YTMUWGSettingEnabled() || YTMUWGActiveThisLaunch()) [self offerRestart];
 }
 
 @end
