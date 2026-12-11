@@ -51,14 +51,14 @@ jobs:
 
     steps:
       - name: Checkout Main
-        uses: actions/checkout@v7.0.1
+        uses: actions/checkout@v7
         with:
           path: main
           ref: ${{ github.ref }}
           submodules: recursive
 
       - name: Hide sensitive inputs
-        uses: levibostian/action-hide-sensitive-inputs@v1.2.1
+        uses: levibostian/action-hide-sensitive-inputs@v1
         with:
           exclude_inputs: enable_rymd,enable_ytmabc,enable_youmusicpip,enable_volumeboostyt,enable_lastfm,enable_wireguard
 
@@ -72,7 +72,7 @@ jobs:
 
       - name: Cache Theos
         id: theos
-        uses: actions/cache@v6.1.0
+        uses: actions/cache@v6
         env:
           cache-name: theos_cache_9bc7340
         with:
@@ -82,7 +82,7 @@ jobs:
 
       - name: Setup Theos
         if: steps.theos.outputs.cache-hit != 'true'
-        uses: actions/checkout@v7.0.1
+        uses: actions/checkout@v7
         with:
           repository: theos/theos
           ref: 9bc73406cf80b711ef4d02c15ff1dedc4478a275
@@ -193,7 +193,7 @@ jobs:
 
       - name: Set up Go (WireGuard)
         if: ${{ inputs.enable_wireguard }}
-        uses: actions/setup-go@v7.1.0
+        uses: actions/setup-go@v7
         with:
           go-version-file: main/WireGuard/go.mod
           cache-dependency-path: main/WireGuard/go.sum
@@ -296,13 +296,13 @@ jobs:
           rm -rf "$WORKDIR"
 
       - name: Upload Build Artifacts (dylib)
-        uses: actions/upload-artifact@v7.0.2
+        uses: actions/upload-artifact@v7
         with:
           name: YTMusicUltimate-dylib-${{ github.run_number }}
           path: YTMusicUltimate.dylib
 
       - name: Create Release
-        uses: softprops/action-gh-release@v3.0.5
+        uses: softprops/action-gh-release@v3
         with:
           tag_name: YTMusicUltimate_2.4.1_(${{ github.run_number }})
           name: YTMusicUltimate 2.4.1 (${{ github.run_number }})
