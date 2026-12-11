@@ -16,9 +16,9 @@
 NSString *const YTMUWGVersion = @"1.0";
 
 static NSString *const kDefaultsKey = @"YTMUWireGuard";
-static NSString *const kKeychainService = @"YTMusicUltimate.WireGuard";
-static NSString *const kKeychainAccount = @"profile";
-static NSString *const kKeychainProxyAccount = @"proxy-password";
+static NSString *const kSandboxDirName = @"YTMUWireGuard";
+static NSString *const kProfileFileName = @"profile.conf";
+static NSString *const kProxyPasswordFileName = @"proxy-password.txt";
 
 NSString *const YTMUWGKindWireGuard = @"wireguard";
 NSString *const YTMUWGKindHTTP = @"http";
@@ -53,7 +53,7 @@ NSString *YTMUWGStateDescription(YTMUWGState state) {
     switch (state) {
         case YTMUWGStateOff: return @"off";
         case YTMUWGStateUnsupported: return @"unsupported (iOS 17+ required)";
-        case YTMUWGStateWaitingProfile: return @"waiting for profile (Keychain locked)";
+        case YTMUWGStateWaitingProfile: return @"waiting for profile";
         case YTMUWGStateStarting: return @"starting";
         case YTMUWGStateRunning: return @"running";
         case YTMUWGStateFailed: return @"failed (traffic blocked)";
@@ -401,45 +401,49 @@ NSDictionary *YTMUWGProxyCounters(void) {
     };
 }
 
-#pragma mark - Keychain
+#pragma mark - Sandbox Storage
 
-static NSMutableDictionary *KeychainQueryFor(NSString *account) {
-    return [@{(__bridge id)kSecClass: (__bridge id)kSecClassGenericPassword,
-              (__bridge id)kSecAttrService: kKeychainService,
-              (__bridge id)kSecAttrAccount: account} mutableCopy];
-}
-static NSMutableDictionary *KeychainQuery(void) { return KeychainQueryFor(kKeychainAccount); }
-
-static OSStatus KeychainWrite(NSString *account, NSData *data) {
-    NSMutableDictionary *query = KeychainQueryFor(account);
-    NSDictionary *attributes = @{(__bridge id)kSecValueData: data,
-                                 (__bridge id)kSecAttrAccessible: (__bridge id)kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly};
-    OSStatus status = SecItemUpdate((__bridge CFDictionaryRef)query, (__bridge CFDictionaryRef)attributes);
-    if (status == errSecItemNotFound) {
-        [query addEntriesFromDictionary:attributes];
-        status = SecItemAdd((__bridge CFDictionaryRef)query, NULL);
+static NSURL *SandboxFileURL(NSString *fileName, BOOL createDir, NSError **error) {
+    NSFileManager *fm = NSFileManager.defaultManager;
+    NSURL *base = [fm URLForDirectory:NSApplicationSupportDirectory inDomain:NSUserDomainMask appropriateForURL:nil create:createDir error:error];
+    if (!base) return nil;
+    NSURL *dir = [base URLByAppendingPathComponent:kSandboxDirName isDirectory:YES];
+    if (createDir && ![fm createDirectoryAtURL:dir withIntermediateDirectories:YES attributes:nil error:error]) {
+        return nil;
     }
-    return status;
+    return [dir URLByAppendingPathComponent:fileName isDirectory:NO];
 }
 
-static NSString *ReadProxyPassword(OSStatus *outStatus) {
+static BOOL SandboxWrite(NSString *fileName, NSData *data, NSError **error) {
+    NSURL *url = SandboxFileURL(fileName, YES, error);
+    if (!url) return NO;
+    return [data writeToURL:url options:NSDataWritingAtomic error:error];
+}
+
+static NSData *SandboxRead(NSString *fileName) {
+    NSURL *url = SandboxFileURL(fileName, NO, NULL);
+    if (!url) return nil;
+    return [NSData dataWithContentsOfURL:url options:0 error:NULL];
+}
+
+static BOOL SandboxDelete(NSString *fileName, NSError **error) {
+    NSURL *url = SandboxFileURL(fileName, NO, NULL);
+    if (!url || ![NSFileManager.defaultManager fileExistsAtPath:url.path]) return YES;
+    return [NSFileManager.defaultManager removeItemAtURL:url error:error];
+}
+
+static NSString *ReadProxyPassword(void) {
 #ifdef YTMUWG_TESTING
     if (TestEnv(@"YTMUWG_TEST_HOST")) {
-        if (outStatus) *outStatus = errSecSuccess;
         return TestEnv(@"YTMUWG_TEST_PASS") ?: @"";
     }
 #endif
-    NSMutableDictionary *query = KeychainQueryFor(kKeychainProxyAccount);
-    query[(__bridge id)kSecReturnData] = @YES;
-    query[(__bridge id)kSecMatchLimit] = (__bridge id)kSecMatchLimitOne;
-    CFTypeRef result = NULL;
-    OSStatus status = SecItemCopyMatching((__bridge CFDictionaryRef)query, &result);
-    if (outStatus) *outStatus = status;
-    if (status != errSecSuccess || !result) return nil;
-    return [[NSString alloc] initWithData:CFBridgingRelease(result) encoding:NSUTF8StringEncoding];
+    NSData *data = SandboxRead(kProxyPasswordFileName);
+    if (!data.length) return nil;
+    return [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding];
 }
 
-BOOL YTMUWGHasStoredProxyPassword(void) { return ReadProxyPassword(NULL).length > 0; }
+BOOL YTMUWGHasStoredProxyPassword(void) { return ReadProxyPassword().length > 0; }
 
 static BOOL ValidateExternal(NSString *kind, NSString *host, NSString *port, NSString *username, NSString **reason) {
     NSString *failure = nil;
@@ -474,11 +478,12 @@ BOOL YTMUWGSaveConnection(NSString *kind, NSString *host, NSString *port, NSStri
     username = username ?: @"";
     if (!ValidateExternal(kind, host, port, username, reason)) return NO;
     if (password) {
-        OSStatus status = password.length
-            ? KeychainWrite(kKeychainProxyAccount, [password dataUsingEncoding:NSUTF8StringEncoding])
-            : SecItemDelete((__bridge CFDictionaryRef)KeychainQueryFor(kKeychainProxyAccount));
-        if (status != errSecSuccess && status != errSecItemNotFound) {
-            if (reason) *reason = [NSString stringWithFormat:@"Keychain error %d", (int)status];
+        NSError *err = nil;
+        BOOL ok = password.length
+            ? SandboxWrite(kProxyPasswordFileName, [password dataUsingEncoding:NSUTF8StringEncoding], &err)
+            : SandboxDelete(kProxyPasswordFileName, &err);
+        if (!ok) {
+            if (reason) *reason = err.localizedDescription ?: @"sandbox write error";
             return NO;
         }
     }
@@ -488,23 +493,17 @@ BOOL YTMUWGSaveConnection(NSString *kind, NSString *host, NSString *port, NSStri
     return YES;
 }
 
-static NSString *ReadProfile(OSStatus *outStatus) {
+static NSString *ReadProfile(void) {
 #ifdef YTMUWG_TESTING
     NSString *path = TestEnv(@"YTMUWG_TEST_PROFILE");
     if (path) return [NSString stringWithContentsOfFile:path encoding:NSUTF8StringEncoding error:NULL];
 #endif
-    NSMutableDictionary *query = KeychainQuery();
-    query[(__bridge id)kSecReturnData] = @YES;
-    query[(__bridge id)kSecMatchLimit] = (__bridge id)kSecMatchLimitOne;
-    CFTypeRef result = NULL;
-    OSStatus status = SecItemCopyMatching((__bridge CFDictionaryRef)query, &result);
-    if (outStatus) *outStatus = status;
-    if (status != errSecSuccess || !result) return nil;
-    NSData *data = CFBridgingRelease(result);
+    NSData *data = SandboxRead(kProfileFileName);
+    if (!data.length) return nil;
     return [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding];
 }
 
-BOOL YTMUWGHasProfile(void) { return ReadProfile(NULL).length > 0; }
+BOOL YTMUWGHasProfile(void) { return ReadProfile().length > 0; }
 
 static NSDictionary *JSONFromGo(char *raw) {
     if (!raw) return nil;
@@ -524,24 +523,24 @@ NSDictionary *YTMUWGInspectProfile(NSString *text, NSString **reason) {
 }
 
 NSDictionary *YTMUWGStoredProfileSummary(void) {
-    NSString *text = ReadProfile(NULL);
+    NSString *text = ReadProfile();
     return text ? YTMUWGInspectProfile(text, NULL) : nil;
 }
 
 BOOL YTMUWGImportProfile(NSString *text, NSString **reason) {
     if (!YTMUWGInspectProfile(text, reason)) return NO;
-    OSStatus status = KeychainWrite(kKeychainAccount, [text dataUsingEncoding:NSUTF8StringEncoding]);
-    if (status != errSecSuccess) {
-        if (reason) *reason = [NSString stringWithFormat:@"Keychain error %d", (int)status];
+    NSError *err = nil;
+    if (!SandboxWrite(kProfileFileName, [text dataUsingEncoding:NSUTF8StringEncoding], &err)) {
+        if (reason) *reason = err.localizedDescription ?: @"sandbox write error";
         return NO;
     }
     return YES;
 }
 
 BOOL YTMUWGDeleteProfile(NSString **reason) {
-    OSStatus status = SecItemDelete((__bridge CFDictionaryRef)KeychainQuery());
-    if (status != errSecSuccess && status != errSecItemNotFound) {
-        if (reason) *reason = [NSString stringWithFormat:@"Keychain error %d", (int)status];
+    NSError *err = nil;
+    if (!SandboxDelete(kProfileFileName, &err)) {
+        if (reason) *reason = err.localizedDescription ?: @"sandbox delete error";
         return NO;
     }
     if ([YTMUWGSettingKind() isEqualToString:YTMUWGKindWireGuard]) YTMUWGSetSettingEnabled(NO);
@@ -559,11 +558,8 @@ static void StartEngine(void) {
     dispatch_async(gQueue, ^{
         YTMUWGState state = YTMUWGCurrentState();
         if (state == YTMUWGStateRunning || state == YTMUWGStateFailed) return;
-        OSStatus status = errSecSuccess;
-        NSString *profile = ReadProfile(&status);
+        NSString *profile = ReadProfile();
         if (!profile.length) {
-            // Locked Keychain (e.g. background launch before first unlock):
-            // keep blocking traffic and retry when the app becomes active.
             atomic_store(&gState, YTMUWGStateWaitingProfile);
             return;
         }
@@ -681,11 +677,7 @@ static void StartExternalProxy(void) {
     NSString *host = cfg[@"host"], *port = cfg[@"port"], *user = cfg[@"username"], *pass = nil;
     if (!ValidateExternal(gKind, host, port, user, NULL)) gBlockAll = YES;
     if (!gBlockAll && user.length) {
-        OSStatus status = errSecSuccess;
-        pass = ReadProxyPassword(&status);
-        // Locked Keychain: block rather than connect without credentials.
-        if (status != errSecSuccess && status != errSecItemNotFound) gBlockAll = YES;
-        pass = pass ?: @"";
+        pass = ReadProxyPassword() ?: @"";
     }
     if (!gBlockAll) {
         strlcpy(gProxyHost, host.UTF8String, sizeof(gProxyHost));
