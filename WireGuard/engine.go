@@ -26,14 +26,6 @@ import (
 	"gvisor.dev/gvisor/pkg/tcpip/transport/tcp"
 )
 
-// Engine runs wireguard-go on a gVisor userspace network stack and exposes an
-// authenticated SOCKS5 / HTTP CONNECT proxy on 127.0.0.1 for this process only.
-//
-// No system TUN, route table, VPN profile or Network Extension is involved: the
-// only sockets opened on the device are the WireGuard UDP socket and the local
-// loopback listener. Every proxied TCP connection, and every DNS lookup for a
-// proxied hostname, goes through the WireGuard tunnel. There is no net.Dial
-// fallback anywhere in the data path.
 type Engine struct {
 	dev   *device.Device
 	stack *netstack.Net
@@ -47,30 +39,14 @@ type Engine struct {
 
 	dialTimeout time.Duration
 	stopped     atomic.Bool
-
-	// Counters. Only counts are kept; hostnames, URLs and addresses are not.
-	total, active, failed, dnsFailed atomic.Int64
-	domainTargets, ipTargets         atomic.Int64
-	viaSOCKS, viaCONNECT             atomic.Int64
-	authRejected, badRequests        atomic.Int64
-	media, api, other                atomic.Int64
-	upBytes, downBytes               atomic.Int64
-	bindUpdates, bindFailures        atomic.Int64
-	relistens                        atomic.Int64
-	started                          time.Time
-	endpointResolvedLocally          bool
-	hasIPv6                          bool
+	hasIPv6     bool
 }
 
 type EngineOptions struct {
-	// Listener, when non-nil, is used as the local proxy socket. Otherwise the
-	// engine listens on 127.0.0.1:Port (Port 0 picks a free port).
 	Listener    net.Listener
 	Port        int
 	DialTimeout time.Duration
-	// Resolve resolves a hostname Endpoint. It is the one lookup that cannot go
-	// through the tunnel, because it is needed to reach the tunnel.
-	Resolve func(ctx context.Context, host string) ([]netip.Addr, error)
+	Resolve     func(ctx context.Context, host string) ([]netip.Addr, error)
 }
 
 var (
@@ -109,7 +85,7 @@ func StartEngine(p *Profile, user, pass string, opt EngineOptions) (*Engine, err
 	if len(user) == 0 || len(pass) == 0 || len(user) > 255 || len(pass) > 255 {
 		return nil, errCredentials
 	}
-	endpoint, local, err := resolveEndpoint(p, opt.Resolve)
+	endpoint, err := resolveEndpoint(p, opt.Resolve)
 	if err != nil {
 		return nil, err
 	}
@@ -138,7 +114,7 @@ func StartEngine(p *Profile, user, pass string, opt EngineOptions) (*Engine, err
 	e := &Engine{
 		dev: dev, stack: stack, user: []byte(user), pass: []byte(pass),
 		listener: listener, clients: map[net.Conn]struct{}{},
-		dialTimeout: opt.DialTimeout, started: time.Now(), endpointResolvedLocally: local, hasIPv6: p.HasIPv6(),
+		dialTimeout: opt.DialTimeout, hasIPv6: p.HasIPv6(),
 	}
 	if e.dialTimeout <= 0 {
 		e.dialTimeout = 15 * time.Second
@@ -150,9 +126,9 @@ func StartEngine(p *Profile, user, pass string, opt EngineOptions) (*Engine, err
 	return e, nil
 }
 
-func resolveEndpoint(p *Profile, resolve func(context.Context, string) ([]netip.Addr, error)) (netip.AddrPort, bool, error) {
+func resolveEndpoint(p *Profile, resolve func(context.Context, string) ([]netip.Addr, error)) (netip.AddrPort, error) {
 	if addr, err := netip.ParseAddr(p.EndpointHost); err == nil {
-		return netip.AddrPortFrom(addr, uint16(p.EndpointPort)), false, nil
+		return netip.AddrPortFrom(addr, uint16(p.EndpointPort)), nil
 	}
 	if resolve == nil {
 		resolve = defaultResolve
@@ -161,19 +137,19 @@ func resolveEndpoint(p *Profile, resolve func(context.Context, string) ([]netip.
 	defer cancel()
 	addrs, err := resolve(ctx, p.EndpointHost)
 	if err != nil || len(addrs) == 0 {
-		return netip.AddrPort{}, true, errEndpointDNS
+		return netip.AddrPort{}, errEndpointDNS
 	}
-	for _, a := range addrs { // prefer IPv4: it works on every network
+	for _, a := range addrs {
 		if a.Unmap().Is4() {
-			return netip.AddrPortFrom(a.Unmap(), uint16(p.EndpointPort)), true, nil
+			return netip.AddrPortFrom(a.Unmap(), uint16(p.EndpointPort)), nil
 		}
 	}
 	for _, a := range addrs {
 		if a.Is6() {
-			return netip.AddrPortFrom(a, uint16(p.EndpointPort)), true, nil
+			return netip.AddrPortFrom(a, uint16(p.EndpointPort)), nil
 		}
 	}
-	return netip.AddrPort{}, true, errNoSuitableEP
+	return netip.AddrPort{}, errNoSuitableEP
 }
 
 func (e *Engine) Port() int { return e.port }
@@ -221,9 +197,6 @@ func (e *Engine) acceptLoop(l net.Listener) {
 				time.Sleep(20 * time.Millisecond)
 				continue
 			}
-			// iOS can defunct a listening socket while the app is suspended.
-			// Bind the same port again so existing URLSession proxy settings,
-			// which point at this port, keep working.
 			e.relisten(l)
 			return
 		}
@@ -251,7 +224,6 @@ func (e *Engine) relisten(old net.Listener) {
 		l, err := net.Listen("tcp4", net.JoinHostPort("127.0.0.1", strconv.Itoa(e.port)))
 		if err == nil {
 			e.listener = l
-			e.relistens.Add(1)
 			e.mu.Unlock()
 			go e.acceptLoop(l)
 			return
@@ -265,18 +237,11 @@ func (e *Engine) relisten(old net.Listener) {
 	}
 }
 
-// Rebind reopens the WireGuard UDP socket (network change or return from
-// suspension) and re-creates the local listener if it no longer accepts.
 func (e *Engine) Rebind() error {
 	if e.stopped.Load() {
 		return net.ErrClosed
 	}
 	err := e.dev.BindUpdate()
-	if err != nil {
-		e.bindFailures.Add(1)
-	} else {
-		e.bindUpdates.Add(1)
-	}
 	e.mu.Lock()
 	l := e.listener
 	e.mu.Unlock()
@@ -289,20 +254,6 @@ func (e *Engine) Rebind() error {
 	return err
 }
 
-// classify counts the destination family without storing the hostname.
-func (e *Engine) classify(host string) {
-	h := strings.TrimSuffix(strings.ToLower(host), ".")
-	switch {
-	case hasSuffix(h, "googlevideo.com"), hasSuffix(h, "gvt1.com"), hasSuffix(h, "c.youtube.com"):
-		e.media.Add(1)
-	case hasSuffix(h, "youtube.com"), hasSuffix(h, "youtubei.googleapis.com"), hasSuffix(h, "googleapis.com"),
-		hasSuffix(h, "youtube-nocookie.com"), hasSuffix(h, "ytimg.com"), hasSuffix(h, "ggpht.com"):
-		e.api.Add(1)
-	default:
-		e.other.Add(1)
-	}
-}
-
 func hasSuffix(host, domain string) bool {
 	return host == domain || strings.HasSuffix(host, "."+domain)
 }
@@ -313,15 +264,7 @@ func shouldTunnel(host string) bool {
 }
 
 func (e *Engine) dial(host string, port int) (net.Conn, error) {
-	e.total.Add(1)
 	_, isIP := netip.ParseAddr(host)
-	if isIP == nil {
-		e.ipTargets.Add(1)
-		e.other.Add(1)
-	} else {
-		e.domainTargets.Add(1)
-		e.classify(host)
-	}
 	ctx, cancel := context.WithTimeout(context.Background(), e.dialTimeout)
 	defer cancel()
 	portStr := strconv.Itoa(port)
@@ -345,11 +288,6 @@ func (e *Engine) dial(host string, port int) (net.Conn, error) {
 		c, err = (&net.Dialer{Timeout: e.dialTimeout}).DialContext(ctx, "tcp", net.JoinHostPort(host, portStr))
 	}
 	if err != nil {
-		e.failed.Add(1)
-		var dnsErr *net.DNSError
-		if errors.As(err, &dnsErr) {
-			e.dnsFailed.Add(1)
-		}
 		return nil, err
 	}
 	if tc, ok := c.(interface{ SetNoDelay(bool) error }); ok {
@@ -370,8 +308,6 @@ func (e *Engine) serve(c net.Conn) {
 		e.serveSOCKS(c, r)
 	case first[0] >= 'A' && first[0] <= 'Z':
 		e.serveCONNECT(c, r)
-	default:
-		e.badRequests.Add(1)
 	}
 }
 
@@ -396,8 +332,7 @@ func (e *Engine) serveSOCKS(c net.Conn, r *bufio.Reader) {
 			userPass = true
 		}
 	}
-	if !userPass { // "no authentication" is never accepted
-		e.authRejected.Add(1)
+	if !userPass {
 		c.Write([]byte{5, 0xff})
 		return
 	}
@@ -419,7 +354,6 @@ func (e *Engine) serveSOCKS(c net.Conn, r *bufio.Reader) {
 		return
 	}
 	if !e.authorized(user, pass) {
-		e.authRejected.Add(1)
 		c.Write([]byte{1, 1})
 		return
 	}
@@ -430,8 +364,7 @@ func (e *Engine) serveSOCKS(c net.Conn, r *bufio.Reader) {
 	if _, err := io.ReadFull(r, req); err != nil || req[0] != 5 {
 		return
 	}
-	if req[1] != 1 { // only CONNECT; UDP ASSOCIATE/BIND are refused (no UDP bypass)
-		e.badRequests.Add(1)
+	if req[1] != 1 {
 		c.Write([]byte{5, 7, 0, 1, 0, 0, 0, 0, 0, 0})
 		return
 	}
@@ -469,10 +402,9 @@ func (e *Engine) serveSOCKS(c net.Conn, r *bufio.Reader) {
 	if port == 0 {
 		return
 	}
-	e.viaSOCKS.Add(1)
 	upstream, err := e.dial(host, port)
 	if err != nil {
-		c.Write([]byte{5, 4, 0, 1, 0, 0, 0, 0, 0, 0}) // host unreachable
+		c.Write([]byte{5, 4, 0, 1, 0, 0, 0, 0, 0, 0})
 		return
 	}
 	if _, err := c.Write([]byte{5, 0, 0, 1, 0, 0, 0, 0, 0, 0}); err != nil {
@@ -485,9 +417,6 @@ func (e *Engine) serveSOCKS(c net.Conn, r *bufio.Reader) {
 const proxyAuthRequired = "HTTP/1.1 407 Proxy Authentication Required\r\n" +
 	"Proxy-Authenticate: Basic realm=\"ytmu\"\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
 
-// serveCONNECT accepts HTTP CONNECT (used by FFmpeg's http_proxy for HTTPS
-// downloads). Plain absolute-URI HTTP proxying is refused so that nothing is
-// forwarded outside a tunnelled byte stream.
 func (e *Engine) serveCONNECT(c net.Conn, r *bufio.Reader) {
 	var lines []string
 	size := 0
@@ -498,7 +427,6 @@ func (e *Engine) serveCONNECT(c net.Conn, r *bufio.Reader) {
 		}
 		size += len(line)
 		if size > 16*1024 {
-			e.badRequests.Add(1)
 			io.WriteString(c, "HTTP/1.1 431 Request Header Fields Too Large\r\nConnection: close\r\n\r\n")
 			return
 		}
@@ -513,7 +441,6 @@ func (e *Engine) serveCONNECT(c net.Conn, r *bufio.Reader) {
 	}
 	parts := strings.Fields(lines[0])
 	if len(parts) != 3 || parts[0] != "CONNECT" || !strings.HasPrefix(parts[2], "HTTP/1.") {
-		e.badRequests.Add(1)
 		io.WriteString(c, "HTTP/1.1 405 Method Not Allowed\r\nAllow: CONNECT\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
 		return
 	}
@@ -537,18 +464,15 @@ func (e *Engine) serveCONNECT(c net.Conn, r *bufio.Reader) {
 		}
 	}
 	if !authorized {
-		e.authRejected.Add(1)
 		io.WriteString(c, proxyAuthRequired)
 		return
 	}
 	host, portText, err := net.SplitHostPort(parts[1])
 	port, perr := strconv.Atoi(portText)
 	if err != nil || perr != nil || host == "" || port < 1 || port > 65535 {
-		e.badRequests.Add(1)
 		io.WriteString(c, "HTTP/1.1 400 Bad Request\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
 		return
 	}
-	e.viaCONNECT.Add(1)
 	upstream, err := e.dial(host, port)
 	if err != nil {
 		io.WriteString(c, "HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
@@ -561,17 +485,6 @@ func (e *Engine) serveCONNECT(c net.Conn, r *bufio.Reader) {
 	e.pipe(c, r, upstream)
 }
 
-type countingWriter struct {
-	w io.Writer
-	n *atomic.Int64
-}
-
-func (cw countingWriter) Write(p []byte) (int, error) {
-	n, err := cw.w.Write(p)
-	cw.n.Add(int64(n))
-	return n, err
-}
-
 func (e *Engine) pipe(c net.Conn, r *bufio.Reader, upstream net.Conn) {
 	if !e.track(upstream) {
 		upstream.Close()
@@ -580,12 +493,9 @@ func (e *Engine) pipe(c net.Conn, r *bufio.Reader, upstream net.Conn) {
 	defer e.untrack(upstream)
 	defer upstream.Close()
 	c.SetDeadline(time.Time{})
-	e.active.Add(1)
-	defer e.active.Add(-1)
 	done := make(chan struct{})
 	go func() {
-		// r may already hold bytes the client sent right after the request.
-		io.Copy(countingWriter{upstream, &e.upBytes}, r)
+		io.Copy(upstream, r)
 		if half, ok := upstream.(interface{ CloseWrite() error }); ok {
 			half.CloseWrite()
 		} else {
@@ -593,7 +503,7 @@ func (e *Engine) pipe(c net.Conn, r *bufio.Reader, upstream net.Conn) {
 		}
 		close(done)
 	}()
-	io.Copy(countingWriter{c, &e.downBytes}, upstream)
+	io.Copy(c, upstream)
 	if half, ok := c.(interface{ CloseWrite() error }); ok {
 		half.CloseWrite()
 	}
@@ -604,55 +514,6 @@ func (e *Engine) pipe(c net.Conn, r *bufio.Reader, upstream net.Conn) {
 	c.Close()
 	upstream.Close()
 	<-done
-}
-
-// Lookup resolves host through the tunnel's DNS servers (diagnostics only).
-func (e *Engine) Lookup(host string, timeout time.Duration) (int, time.Duration, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), timeout)
-	defer cancel()
-	start := time.Now()
-	addrs, err := e.stack.LookupContextHost(ctx, host)
-	return len(addrs), time.Since(start), err
-}
-
-// Status reports counters and handshake state. It never includes keys,
-// endpoint addresses, hostnames or URLs: IpcGet output is parsed for a fixed
-// set of numeric fields only, because it also contains private_key.
-func (e *Engine) Status() map[string]any {
-	out := map[string]any{"running": !e.stopped.Load()}
-	data, err := e.dev.IpcGet()
-	if err == nil {
-		var last, rx, tx int64
-		for _, line := range strings.Split(data, "\n") {
-			key, value, _ := strings.Cut(line, "=")
-			n, _ := strconv.ParseInt(value, 10, 64)
-			switch key {
-			case "last_handshake_time_sec":
-				last = n
-			case "rx_bytes":
-				rx = n
-			case "tx_bytes":
-				tx = n
-			}
-		}
-		out["handshakeAgeSec"] = int64(-1)
-		if last > 0 {
-			out["handshakeAgeSec"] = int64(time.Since(time.Unix(last, 0)).Seconds())
-		}
-		out["wgRxBytes"], out["wgTxBytes"] = rx, tx
-	}
-	out["uptimeSec"] = int64(time.Since(e.started).Seconds())
-	out["connections"] = map[string]int64{
-		"total": e.total.Load(), "active": e.active.Load(), "failed": e.failed.Load(),
-		"dnsFailed": e.dnsFailed.Load(), "domainTargets": e.domainTargets.Load(), "ipTargets": e.ipTargets.Load(),
-		"socks": e.viaSOCKS.Load(), "httpConnect": e.viaCONNECT.Load(),
-		"authRejected": e.authRejected.Load(), "badRequests": e.badRequests.Load(),
-	}
-	out["categories"] = map[string]int64{"media": e.media.Load(), "api": e.api.Load(), "other": e.other.Load()}
-	out["proxyBytes"] = map[string]int64{"up": e.upBytes.Load(), "down": e.downBytes.Load()}
-	out["bind"] = map[string]int64{"updates": e.bindUpdates.Load(), "failures": e.bindFailures.Load(), "relistens": e.relistens.Load()}
-	out["endpointResolvedLocally"] = e.endpointResolvedLocally
-	return out
 }
 
 func (e *Engine) String() string { return fmt.Sprintf("engine(port=%d)", e.port) }
