@@ -192,7 +192,6 @@ typedef NS_ENUM(NSInteger, WGSection) { WGSectionTunnel, WGSectionProfile, WGSec
         [self alert:WGLOC(@"WG_IMPORT_FAILED", @"Could not import") message:reason ?: @""];
         return;
     }
-    YTMUWGSaveConnection(YTMUWGKindWireGuard, nil, nil, nil, nil, NULL);
     [self reloadState];
     if (YTMUWGSettingEnabled() || YTMUWGActiveThisLaunch()) [self offerRestart];
     else [self alert:WGLOC(@"WG_SAVED", @"Saved") message:WGLOC(@"WG_RESTART_MESSAGE", @"Fully close and reopen YouTube Music to apply this setting.")];
